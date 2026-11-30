@@ -85,7 +85,7 @@ pub trait Summarizer: Send + Sync {
 }
 
 /// Turn diff items into updates: external links pass through, internal links are
-/// fetched and summarised when a summariser is available.
+/// fetched for their media and summarised when a summariser is available.
 pub async fn enrich(
     client: &Client,
     items: &[NewsItem],
@@ -110,9 +110,6 @@ async fn enrich_one(
     };
     // The link is appended to the message, so it shares the character budget.
     let budget = cfg.max_chars.saturating_sub(link.chars().count() + 2);
-    let Some(summarizer) = summarizer else {
-        return passthrough(item, budget);
-    };
     if !is_internal(&cfg.base_url, link) {
         return passthrough(item, budget);
     }
@@ -125,12 +122,18 @@ async fn enrich_one(
         }
     };
 
-    let text = match summarize_with_retry(summarizer, &item.title, &article.text, budget).await {
-        Ok(text) => text,
-        Err(error) => {
-            warn!(%link, %error, "summary failed, sending link only");
-            return passthrough(item, budget);
+    // The summary is optional; the article's media is not.
+    let text = match summarizer {
+        Some(summarizer) => {
+            match summarize_with_retry(summarizer, &item.title, &article.text, budget).await {
+                Ok(text) => text,
+                Err(error) => {
+                    warn!(%link, %error, "summary failed, sending title and media");
+                    trim_to(&item.title, budget)
+                }
+            }
         }
+        None => trim_to(&item.title, budget),
     };
 
     Update {

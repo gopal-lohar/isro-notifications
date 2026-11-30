@@ -184,22 +184,30 @@ async fn external_link_passes_through_without_fetching() {
 }
 
 #[tokio::test]
-async fn internal_link_without_summarizer_passes_through() {
-    let routes: Routes = Arc::new(Mutex::new(HashMap::new()));
+async fn internal_link_without_summarizer_keeps_attachments() {
+    let name = "Ground_test_of_third_stage_of_PSLV_PS3.html";
+    let routes: Routes = Arc::new(Mutex::new(HashMap::from([(
+        format!("/{name}"),
+        (200, article(name)),
+    )])));
     let last: LastRequest = Arc::new(Mutex::new(None));
     let addr = serve(routes, last.clone()).await;
     let cfg = Config::new(format!("http://{addr}"));
 
     let updates = enrich::enrich(
         &reqwest::Client::new(),
-        &[item(&format!("http://{addr}/story.html"))],
+        &[item(&format!("http://{addr}/{name}"))],
         &cfg,
         None,
     )
     .await;
 
     assert_eq!(updates[0].text, "Original title");
-    assert!(last.lock().unwrap().is_none());
+    assert_eq!(updates[0].attachments.len(), 2);
+    assert_eq!(
+        last.lock().unwrap().as_ref().map(|r| r.path.as_str()),
+        Some(format!("/{name}").as_str())
+    );
 }
 
 #[tokio::test]
@@ -418,7 +426,7 @@ async fn long_summary_is_retried_then_trimmed() {
 }
 
 #[tokio::test]
-async fn summarizer_error_falls_back_to_link() {
+async fn summarizer_error_falls_back_to_title_with_attachments() {
     let name = "Ground_test_of_third_stage_of_PSLV_PS3.html";
     let routes: Routes = Arc::new(Mutex::new(HashMap::from([(
         format!("/{name}"),
@@ -437,7 +445,7 @@ async fn summarizer_error_falls_back_to_link() {
     .await;
 
     assert_eq!(updates[0].text, "Original title");
-    assert!(updates[0].attachments.is_empty());
+    assert_eq!(updates[0].attachments.len(), 2);
 }
 
 #[tokio::test]

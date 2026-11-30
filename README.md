@@ -13,7 +13,7 @@ Watches the ISRO homepage and sends new flash and latest news to Telegram.
 
 - Rust (edition 2024)
 - A Telegram bot token
-- Optional: a Sarvam API key. Without it, updates are sent as title + link.
+- Optional: a Sarvam API key. Without it, updates are sent as title, link and media, with no summary.
 
 ## Setup
 
